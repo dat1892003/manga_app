@@ -2,7 +2,6 @@ package com.example.manga_app
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -26,18 +26,26 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
@@ -77,6 +86,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import com.example.manga_app.Model.fetchdata
 import com.example.manga_app.HomePage_Data_Class.DataTruyen
@@ -116,6 +126,11 @@ class MainActivity : ComponentActivity() {
                             val slug = content.arguments?.getString("slug") ?: ""
                             DetailsPage(slug)
                         }
+                        composable("read/{slug}") {
+                                content ->
+                            val slug = content.arguments?.getString("slug") ?: ""
+                            DetailsPage(slug)
+                        }
                     }
                 }
             }
@@ -135,6 +150,7 @@ fun HomePage(controller : NavController) {
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var currentPage by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try {
@@ -157,11 +173,11 @@ fun HomePage(controller : NavController) {
             try {
                 val url = when {
                     searchQuery.isNotBlank() ->
-                        "https://otruyenapi.com/v1/api/tim-kiem?keyword=${searchQuery}&page=${page}"
+                        "https://otruyenapi.com/v1/api/tim-kiem?keyword=$searchQuery&page=$page"
                     type != null ->
-                        "https://otruyenapi.com/v1/api/the-loai/${type?.slug}?page=${page}"
+                        "https://otruyenapi.com/v1/api/the-loai/${type?.slug}?page=$page"
                     else ->
-                        "https://otruyenapi.com/v1/api/danh-sach/truyen-moi?page=${page}"
+                        "https://otruyenapi.com/v1/api/danh-sach/truyen-moi?page=$page"
                 }
 
                 val data = fetchdata().getJsonFromApi(url)
@@ -206,9 +222,6 @@ fun HomePage(controller : NavController) {
                         )
                         }
                     }
-                    itemsList.forEach { item ->
-
-                    }
                 }
 
         }
@@ -219,14 +232,22 @@ fun HomePage(controller : NavController) {
                 color = MaterialTheme.colorScheme.background,
                 modifier = Modifier.padding(innerPadding)
             ) {
-                gridview(gridState, response, controller, searchQuery, page, scope)
+                //gridview(gridState, response, controller, searchQuery, page, scope, {new->page= new})
                 //DetailsPage(slug)
+                val chapters = listOf("Chapter 1", "Chapter 2", "Chapter 3")
+                val images = listOf(
+                    "https://example.com/image1.jpg",
+                    "https://example.com/image2.jpg",
+                    "https://example.com/image3.jpg"
+                )
+                ReaderScreen(chapters = chapters, currentChapterIndex = currentPage, images = images, {new -> currentPage= new})
             }
 
         }
     }
 
 }
+
 
 @Composable
 private fun gridview(
@@ -236,8 +257,8 @@ private fun gridview(
     searchQuery: String,
     page: Int,
     scope: CoroutineScope,
+    onPageChange: (Int) -> Unit
 ) {
-    var page1 = page
     Column {
         Surface(
             color = MaterialTheme.colorScheme.background, modifier = Modifier
@@ -322,20 +343,20 @@ private fun gridview(
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Button(onClick = {
-                            page1--
+                            onPageChange(page-1)
                             scope.launch {
                                 gridState.animateScrollToItem(0)
                             }
-                        }, enabled = page1 > 1) {
+                        }, enabled = page > 1) {
                             Text(text = "Trước")
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Button(onClick = {
-                            page1++
+                            onPageChange(page+1)
                             scope.launch {
                                 gridState.animateScrollToItem(0)
                             }
-                        }, enabled = page1 < response?.data?.params?.pagination?.pageRanges ?: 0) {
+                        }, enabled = page < response?.data?.params?.pagination?.pageRanges ?: 0) {
                             Text(text = " Sau ")
                         }
                     }
@@ -347,10 +368,9 @@ private fun gridview(
 
 @Composable
 fun DetailsPage(slug:String?) {
-    val chapters = (1..50).map { "Chapter $it" } // danh sách giả lập
     val url = "https://otruyenapi.com/v1/api/truyen-tranh/"
     var response by remember{ mutableStateOf<com.example.manga_app.MangaDetails_Data.Respone?>(null) }
-
+    val categories = response?.data?.item?.category?.joinToString(","){ it.name!! }
     LaunchedEffect(slug) {
         withContext(Dispatchers.IO) {
             try {
@@ -415,22 +435,46 @@ fun DetailsPage(slug:String?) {
 
                 // Text: Thể loại
                 Text(
-                    text = "Thể loại: Phiêu lưu, Hành động",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.Gray
+                        text = "Thể loại: $categories",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Gray,
+                        textAlign = TextAlign.Center
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp), // thêm padding cho đẹp
+                    horizontalArrangement = Arrangement.Center, // căn giữa
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {  },
+                        colors = ButtonDefaults.buttonColors(containerColor =  Color.Green, contentColor = Color.Black)
+                    ) {
+                        Text("Đọc từ đầu", style = TextStyle(color = Color.Black))
+                    }
 
+                    Spacer(modifier = Modifier.width(12.dp)) // khoảng cách giữa 2 nút
+
+                    Button(
+                        onClick = {  },
+                        colors = ButtonDefaults.buttonColors(Color.Red)
+                    ) {
+                        Text("Đọc mới nhất")
+                    }
+                }
                 // Danh sách chapter cuộn với kích thước cố định
                 Box(
                     modifier = Modifier
                         .fillMaxWidth() // kích thước cố định
                 ) {
                     LazyColumn {
-                        items(chapters) { chapter ->
+                        val chapters = response?.data?.item?.chapters?.get(0)?.serverData ?: emptyList()
+                        items(chapters.size) { index ->
                             Text(
-                                text = chapter,
+                                text = "Chapter ${chapters.get(index).chapterName}",
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(8.dp)
@@ -501,5 +545,101 @@ fun GreetingPreview() {
             composable("home") { HomePage(controller = navController) }
         }
         HomePage(controller = navController)
+    }
+}
+
+@Composable
+fun ReaderScreen(
+    chapters: List<String>,          // Danh sách chapter
+    currentChapterIndex: Int,        // Chapter đang xem
+    images: List<String>,            // Danh sách link ảnh của chapter
+    onChapterChange: (Int) -> Unit   // Callback khi đổi chapter
+) {
+    val scrollState = rememberLazyListState()
+
+    Scaffold(
+        bottomBar = {
+            BottomAppBar {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center, // ✅ căn giữa
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Nút prev
+                    IconButton(
+                        onClick = {
+                            if (currentChapterIndex > 0) {
+                                onChapterChange(currentChapterIndex - 1)
+                            }
+                        },
+                        enabled = currentChapterIndex > 0
+                    ) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Previous")
+                    }
+
+                    // Dropdown chọn chapter
+                    var expanded by remember { mutableStateOf(false) }
+                    val selectedChapter = chapters.getOrNull(currentChapterIndex) ?: ""
+
+                    Box {
+                        TextButton(onClick = { expanded = true }) {
+                            Text(selectedChapter)
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+
+                        DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
+                            chapters.forEachIndexed { index, chapter ->
+                                DropdownMenuItem(
+                                    text = { Text(chapter) },
+                                    onClick = {
+                                        expanded = false
+                                        onChapterChange(index)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Nút next
+                    IconButton(
+                        onClick = {
+                            if (currentChapterIndex < chapters.size - 1) {
+                                onChapterChange(currentChapterIndex + 1)
+                            }
+                        },
+                        enabled = currentChapterIndex < chapters.size - 1
+                    ) {
+                        Icon(Icons.Default.ArrowForward, contentDescription = "Next")
+                    }
+                }
+            }
+        }
+
+    ) { padding ->
+        LazyColumn(
+            state = scrollState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            items(images) { url ->
+                Box(modifier = Modifier
+                    .background(Color.Black)
+                    .height(100.dp)
+                    .fillMaxWidth()) {
+//                    AsyncImage(
+//                        model = url,
+//                        contentDescription = null,
+//                        modifier = Modifier
+//                            .fillMaxWidth()
+//                            .wrapContentHeight()
+//                    )
+                }
+            }
+
+        }
     }
 }
