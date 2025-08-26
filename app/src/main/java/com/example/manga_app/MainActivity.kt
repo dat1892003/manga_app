@@ -151,6 +151,7 @@ fun HomePage(controller : NavController) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var currentPage by remember { mutableStateOf(0) }
+    var slug by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try {
@@ -214,6 +215,7 @@ fun HomePage(controller : NavController) {
                                 .clickable {
                                     type = item
                                     page = 1
+                                    slug = ""
                                     scope.launch {
                                         drawerState.close()
                                     }
@@ -227,20 +229,23 @@ fun HomePage(controller : NavController) {
         }
     ) {
         Scaffold(topBar = {
-            HeadBar(drawerState, scope, searchText, onsearchChange = {searchText=it}, onsearchActions = {page=1; type =null; searchQuery = searchText}, onhomeClick = {page=1; type = null; searchText=""; searchQuery="" } ) }) { innerPadding ->
+            HeadBar(drawerState, scope, searchText, onsearchChange = {searchText=it}, onsearchActions = {page=1; type =null; searchQuery = searchText}, onhomeClick = {controller.navigate("home")} ) }) { innerPadding ->
             Surface(
                 color = MaterialTheme.colorScheme.background,
                 modifier = Modifier.padding(innerPadding)
             ) {
-                //gridview(gridState, response, controller, searchQuery, page, scope, {new->page= new})
+                if (slug!=""){
+                    DetailsPage(slug = slug)
+                } else
+                    gridview(gridState, response, searchQuery, page, scope, {new->page= new},{new->slug=new})
                 //DetailsPage(slug)
-                val chapters = listOf("Chapter 1", "Chapter 2", "Chapter 3")
-                val images = listOf(
-                    "https://example.com/image1.jpg",
-                    "https://example.com/image2.jpg",
-                    "https://example.com/image3.jpg"
-                )
-                ReaderScreen(chapters = chapters, currentChapterIndex = currentPage, images = images, {new -> currentPage= new})
+//                val chapters = listOf("Chapter 1", "Chapter 2", "Chapter 3")
+//                val images = listOf(
+//                    "https://example.com/image1.jpg",
+//                    "https://example.com/image2.jpg",
+//                    "https://example.com/image3.jpg"
+//                )
+//                ReaderScreen(chapters = chapters, currentChapterIndex = currentPage, images = images, {new -> currentPage= new})
             }
 
         }
@@ -253,11 +258,11 @@ fun HomePage(controller : NavController) {
 private fun gridview(
     gridState: LazyGridState,
     response: DataTruyen?,
-    controller: NavController,
     searchQuery: String,
     page: Int,
     scope: CoroutineScope,
-    onPageChange: (Int) -> Unit
+    onPageChange: (Int) -> Unit,
+    onClick: (String) ->Unit
 ) {
     Column {
         Surface(
@@ -265,100 +270,109 @@ private fun gridview(
                 .fillMaxSize()
                 .weight(1f)
         ) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.size(120.dp),
-                contentPadding = PaddingValues(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                state = gridState
-            ) {
-                val images = response?.data?.seoOnPage?.ogImage ?: emptyList()
-                items(images.size) { index ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(color = Color.Gray)
-                            .clickable {
-                                controller.navigate("details/${response?.data?.items?.get(index)?.slug}")
-                            },
-                    ) {
-                        val url = when {
-                            searchQuery.isNotBlank() -> "${response?.data?.APPDOMAINCDNIMAGE}/uploads/${
-                                response?.data?.seoOnPage?.ogImage?.get(index)
-                            }"
-
-                            else -> "${response?.data?.APPDOMAINCDNIMAGE}${
-                                response?.data?.seoOnPage?.ogImage?.get(
-                                    index
-                                )
-                            }"
-                        }
-                        SubcomposeAsyncImage(
-                            model = "$url",
-                            contentDescription = "Ảnh",
-                            modifier = Modifier.size(120.dp),
-                            contentScale = ContentScale.Crop,
-                            loading = {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(32.dp),
-                                        strokeWidth = 3.dp
-                                    )
-                                }
-                            },
-                            error = {
-                                Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Lỗi tải ảnh",
-                                    modifier = Modifier.size(32.dp),
-                                    tint = Color.Red
-                                )
-                            }
-                        )
-                        Text(
-                            text = "${response?.data?.items?.get(index)?.name}",
-                            style = TextStyle(
-                                textAlign = TextAlign.Center,
-                                color = Color.White,
-                            ),
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            Column(modifier = Modifier.fillMaxSize()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    state = gridState
+                ) {
+                    val images = response?.data?.seoOnPage?.ogImage ?: emptyList()
+                    items(images.size) { index ->
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.5f)) // nền mờ để dễ đọc chữ
-                                .padding(4.dp)
-                                .align(Alignment.BottomCenter),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(color = Color.Gray)
+                                .clickable {
+                                    if (response?.data?.items?.get(index)?.slug != null) {
+                                        onClick(response?.data?.items?.get(index)?.slug!!)
+                                    }
+                                },
+                        ) {
+                            val url = when {
+                                searchQuery.isNotBlank() -> "${response?.data?.APPDOMAINCDNIMAGE}/uploads/${
+                                    response?.data?.seoOnPage?.ogImage?.get(index)
+                                }"
 
+                                else -> "${response?.data?.APPDOMAINCDNIMAGE}${
+                                    response?.data?.seoOnPage?.ogImage?.get(
+                                        index
+                                    )
+                                }"
+                            }
+                            SubcomposeAsyncImage(
+                                model = "$url",
+                                contentDescription = "Ảnh",
+                                modifier = Modifier.size(120.dp),
+                                contentScale = ContentScale.Crop,
+                                loading = {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(32.dp),
+                                            strokeWidth = 3.dp
+                                        )
+                                    }
+                                },
+                                error = {
+                                    Icon(
+                                        imageVector = Icons.Default.Info,
+                                        contentDescription = "Lỗi tải ảnh",
+                                        modifier = Modifier.size(32.dp),
+                                        tint = Color.Red
+                                    )
+                                }
                             )
+                            Text(
+                                text = "${response?.data?.items?.get(index)?.name}",
+                                style = TextStyle(
+                                    textAlign = TextAlign.Center,
+                                    color = Color.White,
+                                ),
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color.Black.copy(alpha = 0.5f)) // nền mờ để dễ đọc chữ
+                                    .padding(4.dp)
+                                    .align(Alignment.BottomCenter),
+
+                                )
+                        }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        horizontalArrangement = Arrangement.Center,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Button(
+                        onClick = {
+                            onPageChange(page - 1)
+                            scope.launch { gridState.animateScrollToItem(0) }
+                        },
+                        enabled = page > 1
                     ) {
-                        Button(onClick = {
-                            onPageChange(page-1)
-                            scope.launch {
-                                gridState.animateScrollToItem(0)
-                            }
-                        }, enabled = page > 1) {
-                            Text(text = "Trước")
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Button(onClick = {
-                            onPageChange(page+1)
-                            scope.launch {
-                                gridState.animateScrollToItem(0)
-                            }
-                        }, enabled = page < response?.data?.params?.pagination?.pageRanges ?: 0) {
-                            Text(text = " Sau ")
-                        }
+                        Text("Trước")
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Button(
+                        onClick = {
+                            onPageChange(page + 1)
+                            scope.launch { gridState.animateScrollToItem(0) }
+                        },
+                        enabled = page < (response?.data?.params?.pagination?.pageRanges ?: 0)
+                    ) {
+                        Text("Sau")
                     }
                 }
             }
@@ -413,39 +427,42 @@ fun DetailsPage(slug:String?) {
                         contentScale = ContentScale.Crop,
                         loading = {
                             Box(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black),
                                 contentAlignment = Alignment.Center
                             ) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(32.dp),
-                                    strokeWidth = 3.dp
+                                    strokeWidth = 3.dp,
+                                    color = Color.White
                                 )
                             }
-                        },)
+                        })
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Text: Tên truyện
                 Text(
-                    text = "${response?.data?.item?.name}",
+                    text = response?.data?.item?.name ?:"Đang tải truyện",
                     style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center
                 )
 
                 // Text: Thể loại
                 Text(
-                        text = "Thể loại: $categories",
+                        text = "Thể loại:${categories?:"Đang tải"}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.Gray,
                         textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp), // thêm padding cho đẹp
+                        .padding(10.dp), // thêm padding cho đẹp
                     horizontalArrangement = Arrangement.Center, // căn giữa
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -465,6 +482,7 @@ fun DetailsPage(slug:String?) {
                         Text("Đọc mới nhất")
                     }
                 }
+                Divider()
                 // Danh sách chapter cuộn với kích thước cố định
                 Box(
                     modifier = Modifier
