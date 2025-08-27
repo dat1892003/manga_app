@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -69,6 +73,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,8 +95,11 @@ import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import com.example.manga_app.Model.fetchdata
 import com.example.manga_app.HomePage_Data_Class.DataTruyen
+import com.example.manga_app.ImageChapter_Data.ChapterImage
+import com.example.manga_app.ImageChapter_Data.Item
 import com.example.manga_app.List_Manga_Type_Data_Class.Items
 import com.example.manga_app.List_Manga_Type_Data_Class.Respone
+import com.example.manga_app.MangaDetails_Data.ServerData
 import com.example.manga_app.ui.theme.Manga_appTheme
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 import com.google.gson.Gson
@@ -124,12 +132,12 @@ class MainActivity : ComponentActivity() {
                         composable("details/{slug}") {
                             content ->
                             val slug = content.arguments?.getString("slug") ?: ""
-                            DetailsPage(slug)
+                            DetailsPage(slug,{},{})
                         }
                         composable("read/{slug}") {
                                 content ->
                             val slug = content.arguments?.getString("slug") ?: ""
-                            DetailsPage(slug)
+                            DetailsPage(slug,{},{})
                         }
                     }
                 }
@@ -152,6 +160,7 @@ fun HomePage(controller : NavController) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var currentPage by remember { mutableStateOf(0) }
     var slug by remember { mutableStateOf("") }
+    var listServerData  by remember { mutableStateOf<List<ServerData>>(emptyList()) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try {
@@ -234,18 +243,12 @@ fun HomePage(controller : NavController) {
                 color = MaterialTheme.colorScheme.background,
                 modifier = Modifier.padding(innerPadding)
             ) {
-                if (slug!=""){
-                    DetailsPage(slug = slug)
+                if(listServerData.isNotEmpty()){
+                    ReaderScreen(chapters = listServerData, currentPage,{new -> currentPage = new})
+                }else if (slug!=""){
+                    DetailsPage(slug = slug, {new -> currentPage = new}, {new-> listServerData = new})
                 } else
                     gridview(gridState, response, searchQuery, page, scope, {new->page= new},{new->slug=new})
-                //DetailsPage(slug)
-//                val chapters = listOf("Chapter 1", "Chapter 2", "Chapter 3")
-//                val images = listOf(
-//                    "https://example.com/image1.jpg",
-//                    "https://example.com/image2.jpg",
-//                    "https://example.com/image3.jpg"
-//                )
-//                ReaderScreen(chapters = chapters, currentChapterIndex = currentPage, images = images, {new -> currentPage= new})
             }
 
         }
@@ -262,7 +265,7 @@ private fun gridview(
     page: Int,
     scope: CoroutineScope,
     onPageChange: (Int) -> Unit,
-    onClick: (String) ->Unit
+    onClick: (String) ->Unit,
 ) {
     Column {
         Surface(
@@ -381,7 +384,7 @@ private fun gridview(
 }
 
 @Composable
-fun DetailsPage(slug:String?) {
+fun DetailsPage(slug:String?, currentPageChange: (Int) -> Unit, onSelectChapter:(List<ServerData>)->Unit) {
     val url = "https://otruyenapi.com/v1/api/truyen-tranh/"
     var response by remember{ mutableStateOf<com.example.manga_app.MangaDetails_Data.Respone?>(null) }
     val categories = response?.data?.item?.category?.joinToString(","){ it.name!! }
@@ -467,7 +470,11 @@ fun DetailsPage(slug:String?) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
-                        onClick = {  },
+                        onClick = {
+                            val chapters = response?.data?.item?.chapters?.get(0)?.serverData ?: emptyList()
+                            onSelectChapter(chapters)
+                            currentPageChange(0)
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor =  Color.Green, contentColor = Color.Black)
                     ) {
                         Text("Đọc từ đầu", style = TextStyle(color = Color.Black))
@@ -476,7 +483,11 @@ fun DetailsPage(slug:String?) {
                     Spacer(modifier = Modifier.width(12.dp)) // khoảng cách giữa 2 nút
 
                     Button(
-                        onClick = {  },
+                        onClick = {
+                            val chapters = response?.data?.item?.chapters?.get(0)?.serverData ?: emptyList()
+                            onSelectChapter(chapters)
+                            currentPageChange(chapters.size-1)
+                        },
                         colors = ButtonDefaults.buttonColors(Color.Red)
                     ) {
                         Text("Đọc mới nhất")
@@ -496,7 +507,10 @@ fun DetailsPage(slug:String?) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(8.dp)
-                                    .clickable { }
+                                    .clickable {
+                                        currentPageChange(index)
+                                        onSelectChapter(chapters)
+                                    }
                             )
                             Divider()
                         }
@@ -568,69 +582,107 @@ fun GreetingPreview() {
 
 @Composable
 fun ReaderScreen(
-    chapters: List<String>,          // Danh sách chapter
+    chapters: List<ServerData>,          // Danh sách chapter
     currentChapterIndex: Int,        // Chapter đang xem
-    images: List<String>,            // Danh sách link ảnh của chapter
-    onChapterChange: (Int) -> Unit   // Callback khi đổi chapter
+    onChapterChange: (Int) -> Unit,
 ) {
     val scrollState = rememberLazyListState()
+    var response by remember { mutableStateOf<com.example.manga_app.ImageChapter_Data.Respone?>(null) }
+    var isBottomBarVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(currentChapterIndex) {
+        scrollState.scrollToItem(0)
+    }
+    LaunchedEffect(scrollState) {
+        var previousOffset = 0
+        snapshotFlow { scrollState.firstVisibleItemScrollOffset }
+            .collect { offset ->
+                if (offset > previousOffset) {
+                    isBottomBarVisible = false // cuộn xuống -> ẩn
+                } else if (offset < previousOffset) {
+                    isBottomBarVisible = true  // cuộn lên -> hiện
+                }
+                previousOffset = offset
+            }
+    }
+    LaunchedEffect(currentChapterIndex) {
+        withContext(Dispatchers.IO) {
+            try {
+                val data = fetchdata().getJsonFromApi(chapters?.get(currentChapterIndex)?.chapterApiData!!)
+                val gson = Gson()
+                val parsed = gson.fromJson(data, com.example.manga_app.ImageChapter_Data.Respone::class.java)
+                withContext(Dispatchers.Main) {
+                    response = parsed
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    println("Lỗi ${e.message}")
+                }
+            }
+        }
+    }
+
 
     Scaffold(
         bottomBar = {
-            BottomAppBar {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center, // ✅ căn giữa
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Nút prev
-                    IconButton(
-                        onClick = {
-                            if (currentChapterIndex > 0) {
-                                onChapterChange(currentChapterIndex - 1)
-                            }
-                        },
-                        enabled = currentChapterIndex > 0
+            AnimatedVisibility(visible = isBottomBarVisible,
+                enter = slideInVertically(initialOffsetY = { it }),
+                exit = slideOutVertically(targetOffsetY = { it })) {
+                BottomAppBar(modifier = Modifier.height(40.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center, // ✅ căn giữa
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Previous")
-                    }
-
-                    // Dropdown chọn chapter
-                    var expanded by remember { mutableStateOf(false) }
-                    val selectedChapter = chapters.getOrNull(currentChapterIndex) ?: ""
-
-                    Box {
-                        TextButton(onClick = { expanded = true }) {
-                            Text(selectedChapter)
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                        }
-
-                        DropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false }
+                        // Nút prev
+                        IconButton(
+                            onClick = {
+                                if (currentChapterIndex > 0) {
+                                    onChapterChange(currentChapterIndex - 1)
+                                }
+                            },
+                            enabled = currentChapterIndex > 0
                         ) {
-                            chapters.forEachIndexed { index, chapter ->
-                                DropdownMenuItem(
-                                    text = { Text(chapter) },
-                                    onClick = {
-                                        expanded = false
-                                        onChapterChange(index)
-                                    }
-                                )
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Previous")
+                        }
+
+                        // Dropdown chọn chapter
+                        var expanded by remember { mutableStateOf(false) }
+                        val selectedChapter = chapters.get(currentChapterIndex)?.chapterName
+
+                        Box {
+                            TextButton(onClick = { expanded = true }) {
+                                Text("Chapter $selectedChapter")
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                            }
+
+                            DropdownMenu(
+                                expanded = expanded,
+                                onDismissRequest = { expanded = false },
+                                modifier = Modifier.heightIn(max = 200.dp)
+                            ) {
+                                chapters.forEachIndexed { index, chapter ->
+                                    DropdownMenuItem(
+                                        text = { Text("Chapter ${chapter?.chapterName}") },
+                                        onClick = {
+                                            expanded = false
+                                            onChapterChange(index)
+                                        }
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    // Nút next
-                    IconButton(
-                        onClick = {
-                            if (currentChapterIndex < chapters.size - 1) {
-                                onChapterChange(currentChapterIndex + 1)
-                            }
-                        },
-                        enabled = currentChapterIndex < chapters.size - 1
-                    ) {
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Next")
+                        // Nút next
+                        IconButton(
+                            onClick = {
+                                if (currentChapterIndex < chapters.size - 1) {
+                                    onChapterChange(currentChapterIndex + 1)
+                                }
+                            },
+                            enabled = currentChapterIndex < chapters.size - 1
+                        ) {
+                            Icon(Icons.Default.ArrowForward, contentDescription = "Next")
+                        }
                     }
                 }
             }
@@ -643,19 +695,32 @@ fun ReaderScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            items(images) { url ->
-                Box(modifier = Modifier
-                    .background(Color.Black)
-                    .height(100.dp)
-                    .fillMaxWidth()) {
-//                    AsyncImage(
-//                        model = url,
-//                        contentDescription = null,
-//                        modifier = Modifier
-//                            .fillMaxWidth()
-//                            .wrapContentHeight()
-//                    )
+            var images = response?.data?.item?.chapterImage ?: emptyList<ChapterImage>()
+            items(images?.size ?:0) { index ->
+                val url = "${response?.data?.domainCdn}/${response?.data?.item?.chapterPath}/${images?.get(index)?.imageFile}"
+                Box( modifier = Modifier
+                    .fillMaxWidth()
+                    .background(color = Color.Gray)) {
+                    SubcomposeAsyncImage(
+                        model = "$url",
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxWidth(),
+                        contentScale = ContentScale.Crop,
+                        loading = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(300.dp) // giữ chỗ trước khi ảnh load
+                                    .background(Color.Black.copy(alpha = 0.1f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = Color.White)
+                            }
+                        },
+                    )
                 }
+
             }
 
         }
