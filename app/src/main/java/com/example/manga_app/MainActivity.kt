@@ -702,7 +702,7 @@ fun ReaderScreen(
                     .fillMaxWidth()
                     .background(color = Color.Gray)) {
                     SubcomposeAsyncImage(
-                        model = "$url ",
+                        model = "$url",
                         contentDescription = null,
                         modifier = Modifier
                             .fillMaxWidth(),
